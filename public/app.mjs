@@ -1,3 +1,4 @@
+import {publicStats} from './opendota.mjs'
 import {ru,locale,t,games,toggleLanguage} from './i18n.mjs'
 import {average,won,rate,kda,group,opponents,role,advice} from './stats.mjs'
 import {medal} from './ranks.mjs'
@@ -33,6 +34,7 @@ async function request(path,method='GET'){
  if(!r.headers.get('content-type')?.includes('application/json'))throw Error('offline')
  const v=await r.json()
  if(r.status===401)signOut('expired')
+ if(session && method==='GET' && r.status===429 && v.error==='opendota_limit')return publicStats(path)
  if(!r.ok)throw Error(v.error)
  return v
 }

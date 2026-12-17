@@ -96,8 +96,37 @@ test('server filters upstream results, handles privacy and throttling',async t=>
  const data=await (await get('player/42',headers)).json()
  assert.equal(data.access,'private')
  assert.equal(data.rows.length,1)
- assert.equal((await get('player/99',headers)).status,429)
+ const limited=await get('player/99',headers)
+ assert.equal(limited.status,429)
+ assert.equal((await limited.json()).error,'opendota_limit')
  assert.equal((await real(base+'../server.mjs')).status,404)
+})
+test('public stats include only ranked games and omit credentials',async t=>{
+ const {publicStats}=await import('./public/opendota.mjs')
+ const rankedGame={lobby_type:7,game_mode:22,match_id:123}
+ t.mock.method(global,'fetch',async (url,options)=>{
+   assert.equal(options.credentials,'omit')
+   assert.equal(options.referrerPolicy,'no-referrer')
+   assert.equal(new URL(url).origin,'https://api.opendota.com')
+   assert.ok(!url.includes('api_key'))
+   if(url.includes('/matches?')){
+     assert.equal(new URL(url).searchParams.get('offset'),'100')
+     return Response.json([rankedGame,{...rankedGame,lobby_type:0}])
+   }
+   if(url.endsWith('/matches/123'))return Response.json({...rankedGame,players:[{hero_id:1,account_id:99}]})
+   return Response.json({rank_tier:80})
+ })
+ const data=await publicStats('/player/42?offset=100')
+ assert.equal(data.rank,80)
+ assert.deepEqual(data.rows,[rankedGame])
+ assert.deepEqual(await publicStats('/match/123'),{players:[{hero_id:1}]})
+ await assert.rejects(publicStats('/session'),/offline/)
+})
+test('public stats stop on a direct rate limit',async t=>{
+ const {publicStats}=await import('./public/opendota.mjs')
+ const mock=t.mock.method(global,'fetch',async()=>new Response(null,{status:429}))
+ await assert.rejects(publicStats('/match/123'),/limited/)
+ assert.equal(mock.mock.callCount(),1)
 })
 test('production endpoints, Steam callback and allowed browser origins',async()=>{
  const {createApi}=await import('./api.mjs')

@@ -9,7 +9,7 @@
   ],
   "vars": {
     "API_ORIGIN": "https://api.maybenextime.online",
-    "SITE_URL": "https://maybenextime.online/"
+    "SITE_URL": "https://maybenextime.online/index.html"
   },
   "durable_objects": {
     "bindings": [{ "name": "API", "class_name": "CreepstryApi" }]
