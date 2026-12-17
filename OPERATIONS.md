@@ -1,13 +1,25 @@
-# Running Creepstry
+# Публикация Creepstry
 
-Use Node.js 24. No package installation is required. Run `node --test` then `node server.mjs` and open http://localhost:4173. Use localhost consistently because Steam returns to the configured origin. To configure credentials copy .env.example to .env and run `node --env-file=.env server.mjs`.
+## Сайт
 
-## Hosting
+В GitHub Pages источником должен быть GitHub Actions. Укажите основной домен `maybenextime.online` в Settings → Pages и включите Enforce HTTPS. При публикации через Actions настройка в GitHub определяет адрес независимо от CNAME. Сохраните четыре A-записи для корня и CNAME для www.
 
-Run one persistent Node process behind an HTTPS reverse proxy. Forward /api/ unchanged. Set HOST to the required bind interface, PORT to the internal port, API_ORIGIN to the external API origin without a trailing slash and SITE_URL to the full Pages URL including its trailing slash. Use sibling HTTPS hosts on the same registered domain for SameSite cookies. Sessions live in process memory for up to 24 hours and end on restart. Apply per-client rate limits at the proxy. The in-process limiter counts the proxy address if all traffic comes from one proxy.
+После каждого пуша в main сборка Publish Creepstry запускает тесты, создаёт dist и публикует его содержимое. Можно повторить запуск через Actions → Publish Creepstry → Run workflow. Сборка по умолчанию использует https://api.maybenextime.online. Если меняете домен, согласуйте build.mjs, wrangler.jsonc, список разрешённых источников в api.mjs и настройки Pages.
 
-Set STEAM_KEY only in the backend environment for Valve profile and match history checks. Without this key Steam OpenID still works, but an empty OpenDota response cannot confirm privacy. OPENDOTA_KEY is optional. Do not expose either key to Pages. Avoid logging OpenID query strings or upstream requests containing keys.
+## API
 
-Set the repository variable API_ORIGIN to the public HTTPS backend origin. Select GitHub Actions for Pages and run the manual Pages workflow. Only public/ is deployed. Configure the custom domain separately. The app uses hash routing.
+Для автоматической публикации в Cloudflare подключите репозиторий maybenextimeee/creepstry в Workers & Pages как Worker. Имя проекта — creepstry-api. Ветка — main, корневая папка — корень репозитория. Команда сборки — `node --test`. Команда публикации — `npx wrangler deploy`. Если Worker уже создан через терминал, подключите Git в Settings → Builds существующего Worker. Не создавайте второй проект с тем же адресом.
 
-Verify login on the target domain, callback and logout with a Steam account. Check public and private history responses. Confirm that cookies are Secure and HttpOnly on HTTPS. Test API throttling before opening access to a large audience.
+Для ручной публикации с Node.js 24 и npm используйте `npx wrangler login` и `npx wrangler deploy` из корня проекта. Аккаунт Cloudflare должен содержать активную зону maybenextime.online. При первой публикации Wrangler привяжет api.maybenextime.online и создаст SQLite Durable Object. Не создавайте для api отдельную запись на GitHub Pages.
+
+Переменные STEAM_KEY и OPENDOTA_KEY необязательны. Добавляйте их только в Secrets самого Worker. Вход Steam OpenID и загрузка публичных игр из OpenDota работают без этих ключей. Без STEAM_KEY нельзя во всех случаях отличить закрытую историю от пустой. При отсутствии OPENDOTA_KEY действуют публичные лимиты OpenDota.
+
+## Проверка
+
+1. Откройте https://api.maybenextime.online/api/health и проверьте поле ok.
+2. Откройте https://maybenextime.online/ и выполните вход в Steam. После возврата проверьте SteamID, историю и страницу матча. При отсутствии матчей проверьте доступность публичной истории в настройках Dota 2.
+3. Выйдите и обновите страницу. Должен появиться экран входа.
+
+## Локальная разработка
+
+Для запуска используйте Node.js 24 и команду `node server.mjs`, затем http://localhost:4173. Порт 4173 доступен только на локальном компьютере. Поддерживаются `node --env-file=.env server.mjs` и конфигурация F5. Не публикуйте .env и .local. Локальные сессии хранятся до перезапуска, в Cloudflare — в SQLite. Срок входа составляет сутки.

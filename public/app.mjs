@@ -1,6 +1,6 @@
 import {ru,locale,t,games,toggleLanguage} from './i18n.mjs'
 import {average,won,rate,kda,group,opponents,role,advice} from './stats.mjs'
-import {demo,lineup} from './demo.mjs'
+import {medal} from './ranks.mjs'
 import heroes from './heroes.json' with {type:'json'}
 import items from './items.json' with {type:'json'}
 const $=s=>document.querySelector(s), api=$('meta[name=api]').content+'/api'
@@ -24,28 +24,80 @@ const icons={
  calendar:'M3 5h18v16H3zM7 3v4m10-4v4M3 10h18'}
 const icon=k=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[k]}"/></svg>`
 const steam=()=>`<a class="steam" href="${api}/login"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M.2 13.8A12 12 0 1 0 0 11l6 2.5a4 4 0 0 1 2-.4l3-4a5 5 0 1 1 5 5l-4.4 3.2a4 4 0 0 1-7.9-.9zM8 14a3 3 0 1 1-3 3l2.4 1a2 2 0 1 0 1.5-3.5L8 14M13 9a3 3 0 1 0 6 0 3 3 0 0 0-6 0"/></svg>${t('Sign in with Steam')}</a>`
-let data=demo(),session,days=30,metric='mmr',page,sub,filter='',limit=20,offset=0,busy=false,error='',ticket=0
+let loginState='checking'
+let data={rows:[]},session,days=30,metric='rate',page,sub,filter='',limit=20,offset=0,busy=false,error='',ticket=0
 const titles=['Overview','Matches','Analytics','Heroes','Profile']
 const messages={unranked:'No ranked games returned yet. Recent matches may still be processing.',offline:'The data source is unavailable. Try again shortly.',limited:'Request limit reached. Wait a minute before retrying.',pending:'Match data is still being processed.',private:'Match history is private. In Dota 2 open Settings → Social → Expose Public Match Data, then check again.',empty:'No matches played yet.',unknown:'No ranked history returned. There may be no qualifying games yet. Check Settings → Social → Expose Public Match Data in Dota 2. New games may take time to appear.',failed:'Could not retrieve this profile.'}
 async function request(path,method='GET'){
  const r=await fetch(api+path,{method,credentials:'include',signal:AbortSignal.timeout(18000)})
  if(!r.headers.get('content-type')?.includes('application/json'))throw Error('offline')
  const v=await r.json()
+ if(r.status===401)signOut('expired')
  if(!r.ok)throw Error(v.error)
  return v
 }
 let timeout
 function toast(s){$('#toast').textContent=t(s);clearTimeout(timeout);timeout=setTimeout(()=>$('#toast').textContent='',4500)}
 function nav(){
- $('header').innerHTML=`<div class="wrap"><a class="brand" href="#overview"><img src="logo.svg" alt="">Creepstry</a><nav>${titles.map(label=>`<a href="#${label.toLowerCase()}" class="${page===label.toLowerCase()||page==='match'&&label==='Matches'?'active':''}">${t(label)}</a>`).join('')}</nav><div class="tools"><a title="${t('Find player')}" aria-label="${t('Find player')}" href="#profile">${icon('search')}</a><button id="language" title="${ru?'Switch to English':'Переключить на русский'}" aria-label="${ru?'Switch to English':'Переключить на русский'}">${ru?'ENG':'RU'}</button><button title="${t('Switch theme')}" id="theme">${icon(document.documentElement.dataset.theme==='dark'?'sun':'moon')}</button><a class="settings-link" title="${t('Settings')}" aria-label="${t('Settings')}" href="#settings">${icon('settings')}</a>${session?'<button id="account">' + t('My profile') + '</button>':steam()}</div></div>`
+ const controls=`<button id="language" title="${ru?'Switch to English':'Переключить на русский'}" aria-label="${ru?'Switch to English':'Переключить на русский'}">${ru?'ENG':'RU'}</button><button title="${t('Switch theme')}" id="theme">${icon(document.documentElement.dataset.theme==='dark'?'sun':'moon')}</button>`
+ const brand='<a class="brand" href="#overview"><img src="logo.svg" alt="">Creepstry</a>'
+ document.body.classList.toggle('guest',!session)
+ if(!session){
+   $('header').innerHTML=`<div class="wrap">${brand}<div class="tools">${controls}</div></div>`
+   return
+ }
+ $('header').innerHTML=`<div class="wrap">${brand}<nav>${titles.map(label=>`<a href="#${label.toLowerCase()}" class="${page===label.toLowerCase()||page==='match'&&label==='Matches'?'active':''}">${t(label)}</a>`).join('')}</nav><div class="tools"><a title="${t('Find player')}" aria-label="${t('Find player')}" href="#profile">${icon('search')}</a>${controls}<a class="settings-link" title="${t('Settings')}" aria-label="${t('Settings')}" href="#settings">${icon('settings')}</a><button id="account">${t('My profile')}</button></div></div>`
+}
+function signOut(state){
+ session=null
+ data={rows:[]}
+ analysisRows=[]
+ chartPoints=[]
+ loginState=state
+ error=''
+ offset=0
+ $('#toast').textContent=''
+ history.replaceState(null,'',location.pathname+location.search)
+ render()
+}
+function welcome(){
+ const status={
+   offline:ru?'Не удалось подключиться к серверу. Проверьте соединение и повторите попытку.':'Could not reach the server. Check your connection and try again.',
+   expired:ru?'Сессия истекла. Войдите снова.':'Your session expired. Please sign in again.',
+   cancelled:t('Steam sign-in was cancelled or failed.')
+ }
+ const action=loginState==='checking'
+   ? `<span role="status">${ru?'Проверяем сессию…':'Checking session…'}</span>`
+   : loginState==='offline'?`<button id="reconnect">${t('Check again')}</button>`:steam()
+ const features=ru?[
+   ['swords','Разбор матчей','Сравнивайте показатели обеих команд.'],
+   ['target','Статистика героев','Узнайте, против кого вы чаще побеждаете.'],
+   ['trend','Рекомендации','Выберите, что отработать в следующей игре.']
+ ]:[
+   ['swords','Match breakdowns','Compare both teams side by side.'],
+   ['target','Hero stats','See which opponents you beat most often.'],
+   ['trend','Personal insights','Find a focus for your next game.']
+ ]
+ $('main').innerHTML=`<section class="welcome">
+   <div class="intro">
+   <div class="eyebrow"><span aria-hidden="true"></span>Dota 2</div>
+   <h1>${ru?'Твоя игра<br>в деталях':'Your game<br>in detail'}<span>.</span></h1>
+   <p>${ru?'Войдите через Steam, чтобы увидеть свои рейтинговые матчи и личную аналитику.':'Sign in through Steam to see your ranked matches and personal analytics.'}</p>
+   ${status[loginState]?`<p class="problem" role="alert">${status[loginState]}</p>`:''}
+   ${action}
+   <small>${ru?'Пароль вводится только на сайте Steam.':'You enter your password only on Steam.'}</small>
+   </div>
+ </section>
+ <div class="features">${features.map(([ic,title,body])=>`<div>${icon(ic)}<div><h2>${title}</h2><p>${body}</p></div></div>`).join('')}</div>`
 }
 function banner(){
- const tier=data.rank?Math.floor(data.rank/10):0,rank=['Unranked','Herald','Guardian','Crusader','Archon','Legend','Ancient','Divine','Immortal'][tier]||'Rank unavailable'
- return `<section class="banner"><a class="avatar" href="#profile" aria-label="${t('Player profile')}">${data.avatar?.startsWith('https://')?`<img src="${esc(data.avatar)}" alt="">`:''}</a><div><div class="line"><h1>${esc(data.name)}</h1>${data.demo?'<span class="badge">' + t('Demo profile') + '</span>':''}</div>
- <div class="rank">${tier?`<img src="rank.svg" alt="">`:''}${t(data.rank?rank:'Rank unavailable')} ${['','I','II','III','IV','V'][data.rank%10]||''} ${data.leader?'#'+num(data.leader):''}<i></i>${data.demo?t('Ranked only'):'ID '+esc(data.id)}</div></div>
- ${data.demo?'':`<button id="refresh">${icon('refresh')} ${t('Refresh')}</button>`}</section>`
+ const rank=medal(data.rank,data.leader)
+ return `<section class="banner"><a class="avatar" href="#profile" aria-label="${t('Player profile')}">${data.avatar?.startsWith('https://')?`<img src="${esc(data.avatar)}" alt="">`:''}</a><div><div class="line"><h1>${esc(data.name)}</h1></div>
+ <div class="rank"><span class="medal" aria-hidden="true"><img src="${rank.icon}" alt="">${rank.stars?`<img src="${rank.stars}" alt="">`:''}</span>
+ ${t(rank.name)} ${rank.division||''} ${rank.place?'#'+num(rank.place):''}<i></i>ID ${esc(data.id)}</div></div>
+ <button id="refresh">${icon('refresh')} ${t('Refresh')}</button></section>`
 }
-const metrics={mmr:'MMR',rate:'Win rate',kda:'KDA ratio',gold_per_min:'GPM',xp_per_min:'XPM',last_hits:'Last hits',deaths:'Deaths',observer_kills:'Observers killed',hero_damage:'Hero damage'}
+const metrics={rate:'Win rate',kda:'KDA ratio',gold_per_min:'GPM',xp_per_min:'XPM',last_hits:'Last hits',deaths:'Deaths',observer_kills:'Observers killed',hero_damage:'Hero damage'}
 function series(a,key){
  const b=a.slice().reverse()
  return b.map((m,i)=>({m,v:key==='rate'?rate(b.slice(Math.max(0,i-19),i+1)):key==='kda'?kda(m):m[key]})).filter(p=>Number.isFinite(p.v))
@@ -67,14 +119,14 @@ function graph(points,mini=false,id='main'){
 function cards(a){
  const wins=a.filter(won).length
  const blocks=[
- ['trophy','Current MMR',num(data.rows[0]?.mmr),data.demo?'+'+data.rows[0].delta+(ru?' за матч':' last match'):t('Not reported'),'mmr'],
+ ['trophy',ru?'Матчи':'Matches',num(a.length),t('Ranked only'),'matches'],
  ['target','Win rate',num(rate(a),1)+'%',`${wins} ${ru?'поб.':'W'} &nbsp; ${a.length-wins} ${ru?'пор.':'L'}`,'rate'],
  ['swords','Avg. KDA',num(average(a,kda),2),['kills','deaths','assists'].map(k=>num(average(a,k),1)).join(' / '),'kda'],
  ['trend','Avg. GPM',num(average(a,'gold_per_min')),num(average(a,'xp_per_min'))+' XPM','gold_per_min']]
- return `<div class="cards">${blocks.map(([ic,label,v,n,k])=>`<section title="${t(({gold_per_min:'Gold and experience per minute',kda:'Mean of (kills + assists) / max(1, deaths)',mmr:'Matchmaking rating',rate:'Ranked victories / matches'})[k])}"><div class="muted">${icon(ic)}${t(label)}</div><strong>${v}</strong><small class="${k==='mmr'&&data.demo?'good':''}">${n}</small>${graph(series(a.slice(0,20),k),true,k)}</section>`).join('')}</div>`
+ return `<div class="cards">${blocks.map(([ic,label,v,n,k])=>`<section title="${t(({gold_per_min:'Gold and experience per minute',kda:'Mean of (kills + assists) / max(1, deaths)',matches:'Ranked matches',rate:'Ranked victories / matches'})[k])}"><div class="muted">${icon(ic)}${t(label)}</div><strong>${v}</strong><small>${n}</small>${k==='matches'?'':graph(series(a.slice(0,20),k),true,k)}</section>`).join('')}</div>`
 }
 function chart(a){
- return `<section class="chart"><div class="line"><h2>${ru?'Динамика · '+t(metrics[metric]):metrics[metric]+' history'}</h2><select aria-label="${t('Chart metric')}" id="metric">${Object.entries(metrics).filter(([k])=>k!=='mmr'||data.demo).map(([k,label])=>`<option value="${k}" ${k===metric?'selected':''}>${t(label)}</option>`).join('')}</select></div>${metric==='rate'?'<small>' + t('Rolling win rate · up to 20 matches') + '</small>':''}${graph(series(a,metric))}</section>`
+ return `<section class="chart"><div class="line"><h2>${ru?'Динамика · '+t(metrics[metric]):metrics[metric]+' history'}</h2><select aria-label="${t('Chart metric')}" id="metric">${Object.entries(metrics).map(([k,label])=>`<option value="${k}" ${k===metric?'selected':''}>${t(label)}</option>`).join('')}</select></div>${metric==='rate'?'<small>' + t('Rolling win rate · up to 20 matches') + '</small>':''}${graph(series(a,metric))}</section>`
 }
 const more=(to,label='View all')=>`<a class="muted" href="#${to}">${t(label)} ${icon('arrow')}</a>`
 const panel=(title,body,link='')=>`<section><div class="line"><h2>${t(title)}</h2>${link}</div>${body}</section>`
@@ -89,7 +141,7 @@ const stats=m=>[['kills','deaths','assists'].map(k=>num(m[k])).join(' / '),num(m
 const columns='K / D / A|GPM|XPM|LH / DN|Hero DMG|Tower DMG'
 function matches(a,short){
  const b=short?a.slice(0,5):a.slice(0,limit)
- return panel(short?'Recent matches':'Ranked matches',table('Hero|Result|Duration|'+columns+'|Δ MMR|Played',b.map(m=>row([unit(m,'#match/'+m.match_id),result(m),lengthOf(m.duration),...stats(m),m.delta>0?'+'+m.delta:num(m.delta),date(m,true)],'match/'+m.match_id)))+(!short&&b.length<a.length?'<button id="next">' + t('Show more matches') + '</button>':''),short?more('matches'):'')
+ return panel(short?'Recent matches':'Ranked matches',table('Hero|Result|Duration|'+columns+'|Played',b.map(m=>row([unit(m,'#match/'+m.match_id),result(m),lengthOf(m.duration),...stats(m),date(m,true)],'match/'+m.match_id)))+(!short&&b.length<a.length?'<button id="next">' + t('Show more matches') + '</button>':''),short?more('matches'):'')
 }
 function summaries(groups,mode='hero'){
  return table((mode==='role'?'Position / lane':'Hero')+'|Games|W / L|Win rate|Avg. KDA|GPM|XPM|Last hits|Deaths|Assists|Hero DMG|Wards placed / killed',groups.map(([id,b])=>{
@@ -100,7 +152,7 @@ function summaries(groups,mode='hero'){
 function analytics(a){
  analysisRows=a
  const notes=advice(a,{ru,t,locale})
- return chart(a)+panel('Personal insights',`${data.demo?'':'<button id="analyze">' + t('Check up to 10 replay records') + '</button><p>'+(ru?'Проверено повторов за сеанс':'Replay records checked this session')+' · '+a.filter(m=>m.reviewed).length+' / '+a.length+(ru?'. Данные об обзоре и событиях на линии доступны только в обработанных повторах.':'. Only parsed replays may contain vision and lane timing data.')+'</p>'}<p>${t('Patterns in this selection do not prove causation. Comparisons require at least five wins and five losses.')}</p>${notes.map(([h,body])=>`<article><em>${t(h)}</em><p>${body}</p></article>`).join('')||'<p>' + t('No clear differences yet. Try a larger sample.') + '</p>'}`)+panel('Roles and lanes','<p>' + t('Lane information alone cannot distinguish cores from supports. Missing values are excluded from averages.') + '</p>'+summaries(group(a,role),'role'))
+ return chart(a)+panel('Personal insights',`${'<button id="analyze">' + t('Check up to 10 replay records') + '</button><p>'+(ru?'Проверено повторов за сеанс':'Replay records checked this session')+' · '+a.filter(m=>m.reviewed).length+' / '+a.length+(ru?'. Данные об обзоре и событиях на линии доступны только в обработанных повторах.':'. Only parsed replays may contain vision and lane timing data.')+'</p>'}<p>${t('Patterns in this selection do not prove causation. Comparisons require at least five wins and five losses.')}</p>${notes.map(([h,body])=>`<article><em>${t(h)}</em><p>${body}</p></article>`).join('')||'<p>' + t('No clear differences yet. Try a larger sample.') + '</p>'}`)+panel('Roles and lanes','<p>' + t('Lane information alone cannot distinguish cores from supports. Missing values are excluded from averages.') + '</p>'+summaries(group(a,role),'role'))
 }
 function heroPage(a){
  const b=a.filter(m=>String(m.hero_id)===sub)
@@ -121,28 +173,29 @@ function enrich(m,players){
 }
 async function details(m,revision){
  try{
- const players=data.demo?lineup(m):(await request('/match/'+m.match_id)).players
+ const players=(await request('/match/'+m.match_id)).players
  if(ticket!==revision)return
- if(!data.demo)enrich(m,players)
+ enrich(m,players)
  $('#teams').innerHTML=['Radiant','Dire'].map((side,i)=>panel(t(side)+' · '+t((i===0)===m.radiant_win?'Victory':'Defeat'),table('Player|'+columns+'|Wards placed / killed|Items',players.filter(p=>(p.player_slot<128)===(i===0)).map(p=>row([unit(p,'#heroes/'+p.hero_id),...stats(p),num(p.obs_placed)+' / '+num(p.observer_kills),inventory(p)]))))).join('')
  }catch(e){if(ticket===revision)$('#teams').innerHTML=notice(e.message)}
 }
 const notice=k=>`<section><p>${t(messages[k]||messages.failed)}</p><button id="retry">${t('Check again')}</button></section>`
 function profile(){
- return more('settings','Settings')+panel('Player profile',`<p>${data.demo?t('This is a fictional demo with simulated matches. Sign in to view your own ranked history.'):'SteamID '+esc(data.steamid)+' · Dota ID '+esc(data.id)}</p>${session?'<button id="logout">' + t('Sign out') + '</button>':steam()} ${!data.demo?'<button id="demo">' + t('Explore demo') + '</button>':''}`)+panel('Find a public player',`<form><input aria-label="${t('Player ID')}" placeholder="${t('Dota ID or SteamID64')}" required pattern="[0-9]{1,17}"><button>${t('Search')}</button></form><p>${t('Only publicly available data is displayed.')}</p>`)
+ return more('settings','Settings')+panel('Player profile',`<p>${'SteamID '+esc(data.steamid)+' · Dota ID '+esc(data.id)}</p><button id="logout">${t('Sign out')}</button>`)+panel('Find a public player',`<form><input aria-label="${t('Player ID')}" placeholder="${t('Dota ID or SteamID64')}" required pattern="[0-9]{1,17}"><button>${t('Search')}</button></form><p>${t('Only publicly available data is displayed.')}</p>`)
 }
 function render(){
  const revision=++ticket
  ;[page,sub]=(location.hash.slice(1)||'overview').split('/')
  nav()
+ if(!session){welcome();return}
  let a=data.rows.filter(m=>!days||m.start_time*1000>Date.now()-days*86400000)
  const periods=`<label>${icon('calendar')}<select id="days" aria-label="${t('Period')}">${[7,30,90,0].map(n=>`<option value="${n}" ${n===days?'selected':''}>${n?(ru?'За '+n+' дней':'Last '+n+' days'):t('All loaded')}</option>`).join('')}</select></label>`
  const head=`<div class="line heading"><h2>${t(page==='overview'?'Performance':titles.find(x=>x.toLowerCase()===page)||'Matches')}</h2><small>${games(a.length,true)}</small>${periods}</div>`
- let html=page==='overview'||page==='profile'?banner():`<div class="context"><a href="#profile">${esc(data.name)} ${data.demo?' · '+t('Demo profile'):''}</a>${!data.demo?'<button id="refresh">' + t('Refresh') + '</button>':''}</div>`
- if(!data.demo)html+=`<small>${ru?'Проверено':'Last checked'} ${data.time?new Date(data.time).toLocaleString(locale):'—'} · ${ru?'Новые матчи могут появляться в OpenDota с задержкой. Лимит загрузки — '+games(offset+100,true)+'.':'OpenDota may delay new matches. Showing up to '+(offset+100)+' recent ranked games.'}</small>`
+ let html=page==='overview'||page==='profile'?banner():`<div class="context"><a href="#profile">${esc(data.name)}</a><button id="refresh">${t("Refresh")}</button></div>`
+ html+=`<small>${ru?'Проверено':'Last checked'} ${data.time?new Date(data.time).toLocaleString(locale):'—'} · ${ru?'Новые матчи могут появляться в OpenDota с задержкой. Лимит загрузки — '+games(offset+100,true)+'.':'OpenDota may delay new matches. Showing up to '+(offset+100)+' recent ranked games.'}</small>`
  if(error||data.access)html+=notice(error||data.access)
  if(page==='profile')html+=profile()
- else if(page==='settings')html+=panel('Settings',`<p>${t('Appearance')}</p><select id="appearance">${['dark','light','system'].map(x=>`<option value="${x}" ${(localStorage.theme||'dark')===x?'selected':''}>${t(x)}</option>`).join('')}</select><p><input id="auto" type="checkbox" ${localStorage.auto==='off'?'':'checked'}> <label for="auto">${t('Refresh live profiles every two minutes')}</label></p><p>${t('Theme and refresh preferences are saved in this browser.')}</p>${session?'<button id="logout">' + t('Sign out') + '</button>':steam()}`)
+ else if(page==='settings')html+=panel('Settings',`<p>${t('Appearance')}</p><select id="appearance">${['dark','light','system'].map(x=>`<option value="${x}" ${(localStorage.theme||'dark')===x?'selected':''}>${t(x)}</option>`).join('')}</select><p><input id="auto" type="checkbox" ${localStorage.auto==='off'?'':'checked'}> <label for="auto">${t('Refresh live profiles every two minutes')}</label></p><p>${t('Theme and refresh preferences are saved in this browser.')}</p><button id="logout">${t('Sign out')}</button>`)
  else if(page==='match'){
  const m=data.rows.find(m=>String(m.match_id)===sub)
  html+=m?panel((ru?'Матч №':'Match #')+String(m.match_id),`<p>${result(m)} · ${date(m,true)} · ${lengthOf(m.duration)} · ${t('Ranked')}</p>`,more('matches','Matches'))+'<div id="teams"><div class="skeleton"></div></div>':'<a href="#matches">' + t('Match outside loaded history. Return to matches →') + '</a>'
@@ -171,7 +224,7 @@ function render(){
  }
 }
 async function load(id,older=false,silent=false,restore=false){
- if(busy)return
+ if(!session||busy)return
  busy=true
  const changed=data.id!==id
  if(changed){filter='';data={id,rows:[],name:t('Player')+' '+id};metric='rate';days=30;offset=0}
@@ -179,6 +232,7 @@ async function load(id,older=false,silent=false,restore=false){
  try{
  const start=older?offset+100:0
  const v=await request('/player/'+id+'?offset='+start)
+ if(!session)return
  if(!older&&offset&&!changed&&data.rows.length){
  const common=data.rows.findIndex(m=>m.match_id===v.rows.at(-1)?.match_id)
  if(common>=0&&v.more){v.rows.push(...data.rows.slice(common+1));v.more=data.more}
@@ -189,7 +243,7 @@ async function load(id,older=false,silent=false,restore=false){
  if(older)offset=start
  data={...(older?{...data,more:v.more}:v),rows}
  error=''
- if(changed){if(id!==session)sessionStorage.publicId=id;else sessionStorage.removeItem('publicId');if(!rows.some(m=>m.start_time*1000>Date.now()-30*86400000))days=0;if(!restore)location.hash='overview'}
+ if(changed){if(!rows.some(m=>m.start_time*1000>Date.now()-30*86400000))days=0;if(!restore)location.hash='overview'}
  if(!silent)toast(ru?'Загружено матчей: '+rows.length:'Loaded '+games(rows.length,true))
  }catch(e){error=e.message; if(changed)location.hash='profile'}
  finally{busy=false;render()}
@@ -204,6 +258,7 @@ sys.onchange=()=>{if(localStorage.theme==='system')theme('system')}
 document.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.hidden=true},true)
 document.onclick=async e=>{
  const id=e.target.closest('button')?.id
+ if(id==='reconnect')return start()
  if(id==='language'){
    const query=$('form input')?.value
    toggleLanguage()
@@ -234,10 +289,9 @@ document.onclick=async e=>{
  if(id==='refresh'||id==='retry'){if(page==='match'&&!error)render();else if(data.id)load(data.id);else location.reload()}
  if(id==='older')load(data.id,true)
  if(id==='next'){limit+=20;render()}
- if(id==='logout'||id==='demo'){
- if(busy)return
- if(id==='logout'){try{await request('/logout','POST');session=null}catch{return toast('Sign out failed. Please retry.')}}
- sessionStorage.removeItem('publicId');data=demo();offset=0;metric='mmr';error='';location.hash='overview';render()
+ if(id==='logout'){
+   try{await request('/logout','POST')}catch{return toast('Sign out failed. Please retry.')}
+   signOut('guest')
  }
  const tr=e.target.closest('tr[data-href]')
  if(tr)location.hash=tr.dataset.href
@@ -262,9 +316,16 @@ document.onsubmit=e=>{
 window.onhashchange=()=>{limit=20;render();window.scrollTo(0,0)}
 setInterval(()=>{if(!document.hidden&&data.id&&localStorage.auto!=='off'&&!['profile','settings','match'].includes(page))load(data.id,false,true)},120000)
 theme(localStorage.theme||'dark')
-if(location.hash==='#auth-error'){toast('Steam sign-in was cancelled or failed.');location.hash='overview'}
-try{session=(await request('/session')).id}catch{toast('Live service unavailable. Showing demo.')}
-if(session)await load(session,false,false,true)
-else if(/^[1-9]\d{0,9}$/.test(sessionStorage.publicId))await load(sessionStorage.publicId,false,false,true)
-else render()
-
+async function start(){
+ const cancelled=location.hash==='#auth-error'
+ if(cancelled)history.replaceState(null,'',location.pathname+location.search)
+ render()
+ try{
+   session=(await request('/session')).id
+   loginState=cancelled?'cancelled':'guest'
+ }catch{loginState='offline'}
+ if(session)await load(session,false,false,true)
+ else render()
+}
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})
+await start()

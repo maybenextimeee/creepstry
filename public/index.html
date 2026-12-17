@@ -4,7 +4,29 @@
 <meta name="color-scheme" content="dark light"><meta name="darkreader-lock">
 <meta name="api" content=""><title>Creepstry · Аналитика Dota 2</title>
 <link rel="icon" href="logo.svg"><link rel="stylesheet" href="style.css">
-<script>document.documentElement.dataset.theme=localStorage.theme||'dark'</script>
-<script type="module" src="app.mjs"></script></head>
-<body><header></header><main><div class="skeleton"></div></main><div id="toast" role="status"></div></body></html>
+<script>if(location.protocol !== 'file:')document.documentElement.dataset.theme=localStorage.theme||'dark'</script>
+</head>
+<body><header></header><main>
+<section id="local-help" hidden>
+  <h1>Creepstry</h1>
+  <p>Вы открыли HTML-файл с диска. Для загрузки приложения нужен веб-сервер.</p>
+  <p>Откройте папку creepstry в VS Code и нажмите F5. Также можно запустить <code>node server.mjs</code> из корня проекта.</p>
+  <a class="steam" href="http://localhost:4173/">Открыть локальный сайт</a>
+</section>
+<div class="skeleton"></div>
+</main><div id="toast" role="status"></div>
+<script type="module">
+  if (location.protocol === 'file:') {
+    document.querySelector('.skeleton').remove()
+    document.querySelector('#local-help').hidden = false
+  } else {
+    import('./app.mjs').catch(error => {
+      console.error(error)
+      document.querySelector('main').textContent = document.documentElement.lang === 'en'
+        ? 'Could not load Creepstry. Refresh the page.'
+        : 'Не удалось загрузить Creepstry. Обновите страницу.'
+    })
+  }
+</script>
+</body></html>
 

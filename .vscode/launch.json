@@ -1,0 +1,22 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Creepstry — запустить сайт",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "program": "${workspaceFolder}/preview.mjs",
+      "windows": {
+        "runtimeExecutable": "${execPath}",
+        "env": { "ELECTRON_RUN_AS_NODE": "1" }
+      },
+      "console": "internalConsole",
+      "serverReadyAction": {
+        "pattern": "Creepstry ready (http://localhost:[0-9]+)",
+        "uriFormat": "%s",
+        "action": "openExternally"
+      }
+    }
+  ]
+}
