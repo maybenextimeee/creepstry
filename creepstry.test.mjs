@@ -2,6 +2,7 @@ import test,{before,after} from 'node:test'
 import assert from 'node:assert/strict'
 import {ranked,won,opponents,kda,average,advice} from './public/stats.mjs'
 import {medal} from './public/ranks.mjs'
+import {sections,routePath,currentPage} from './public/routes.mjs'
 process.env.TEST_MODE='1'
 process.env.API_ORIGIN='https://api.example.org'
 process.env.SITE_URL='https://example.org/'
@@ -14,6 +15,26 @@ before(async()=>{
  base='http://127.0.0.1:'+server.address().port+'/api/'
 })
 after(()=>server.close())
+test('old bookmarks and clean page paths resolve to the same section',()=>{
+ for(const section of sections){
+   assert.equal(routePath('/index.html','#'+section),'/'+section)
+   assert.equal(routePath('/'+section+'/'),'/'+section)
+   assert.deepEqual(currentPage('/'+section),[section,undefined])
+ }
+ assert.equal(routePath('/index.html','#match/123'),'/matches/123')
+ assert.deepEqual(currentPage('/matches/123'),['match','123'])
+ assert.deepEqual(currentPage('/heroes/12'),['heroes','12'])
+ assert.equal(routePath('/api/login'),null)
+ assert.equal(routePath('/matches/invalid'),null)
+})
+test('direct navigation and reloads serve the app on local routes',async()=>{
+ for(const path of [...sections,'overview/','matches/123','heroes/12']){
+   const response=await real(base+'../'+path)
+   assert.equal(response.status,200)
+   assert.match(await response.text(),/import\('\.\/app\.mjs'\)/)
+ }
+ assert.equal((await real(base+'../unknown')).status,404)
+})
 const get=(path,headers={},method='GET')=>real(base+path,{redirect:'manual',headers,method})
 test('only ranked modes and lobbies pass',()=>{
  for(const id of [5,6,7])assert.ok(ranked({lobby_type:id,game_mode:22}))
@@ -69,11 +90,11 @@ async function signIn(t){
  return new Response('is_valid:true\n')
  })
  const path='callback?'+q
- assert.match((await get(path)).headers.get('location'),/auth-error/)
+ assert.match((await get(path)).headers.get('location'),/auth=error/)
  const ok=await get(path,{cookie})
  const sid=ok.headers.get('set-cookie')
  assert.match(sid,/HttpOnly.*SameSite=Lax.*Secure/)
- assert.match((await get(path,{cookie})).headers.get('location'),/auth-error/)
+ assert.match((await get(path,{cookie})).headers.get('location'),/auth=error/)
  t.mock.restoreAll()
  return {cookie:sid.split(';')[0]}
 }
@@ -146,5 +167,5 @@ test('production endpoints, Steam callback and allowed browser origins',async()=
  assert.equal(callback.origin,API_ORIGIN)
  assert.equal(callback.pathname,'/api/callback')
  assert.match(login.headers.get('set-cookie'),/^__Host-flow=.*HttpOnly.*Secure/)
- assert.equal((await call('callback?openid.mode=cancel','https://steamcommunity.com')).headers.get('location'),SITE_URL+'#auth-error')
+ assert.equal((await call('callback?openid.mode=cancel','https://steamcommunity.com')).headers.get('location'),SITE_URL+'?auth=error')
 })

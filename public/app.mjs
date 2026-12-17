@@ -1,3 +1,4 @@
+import {routePath,currentPage} from './routes.mjs'
 import {publicStats} from './opendota.mjs'
 import {ru,locale,t,games,toggleLanguage} from './i18n.mjs'
 import {average,won,rate,kda,group,opponents,role,advice} from './stats.mjs'
@@ -42,13 +43,13 @@ let timeout
 function toast(s){$('#toast').textContent=t(s);clearTimeout(timeout);timeout=setTimeout(()=>$('#toast').textContent='',4500)}
 function nav(){
  const controls=`<button id="language" title="${ru?'Switch to English':'Переключить на русский'}" aria-label="${ru?'Switch to English':'Переключить на русский'}">${ru?'ENG':'RU'}</button><button title="${t('Switch theme')}" id="theme">${icon(document.documentElement.dataset.theme==='dark'?'sun':'moon')}</button>`
- const brand='<a class="brand" href="#overview"><img src="logo.svg" alt="">Creepstry</a>'
+ const brand='<a class="brand" href="/overview"><img src="logo.svg" alt="">Creepstry</a>'
  document.body.classList.toggle('guest',!session)
  if(!session){
    $('header').innerHTML=`<div class="wrap">${brand}<div class="tools">${controls}</div></div>`
    return
  }
- $('header').innerHTML=`<div class="wrap">${brand}<nav>${titles.map(label=>`<a href="#${label.toLowerCase()}" class="${page===label.toLowerCase()||page==='match'&&label==='Matches'?'active':''}">${t(label)}</a>`).join('')}</nav><div class="tools"><a title="${t('Find player')}" aria-label="${t('Find player')}" href="#profile">${icon('search')}</a>${controls}<a class="settings-link" title="${t('Settings')}" aria-label="${t('Settings')}" href="#settings">${icon('settings')}</a><button id="account">${t('My profile')}</button></div></div>`
+ $('header').innerHTML=`<div class="wrap">${brand}<nav>${titles.map(label=>`<a href="/${label.toLowerCase()}" class="${page===label.toLowerCase()||page==='match'&&label==='Matches'?'active':''}">${t(label)}</a>`).join('')}</nav><div class="tools"><a title="${t('Find player')}" aria-label="${t('Find player')}" href="/profile">${icon('search')}</a>${controls}<a class="settings-link" title="${t('Settings')}" aria-label="${t('Settings')}" href="/settings">${icon('settings')}</a><button id="account">${t('My profile')}</button></div></div>`
 }
 function signOut(state){
  session=null
@@ -59,7 +60,7 @@ function signOut(state){
  error=''
  offset=0
  $('#toast').textContent=''
- history.replaceState(null,'',location.pathname+location.search)
+ history.replaceState(null,'','/')
  render()
 }
 function welcome(){
@@ -94,7 +95,7 @@ function welcome(){
 }
 function banner(){
  const rank=medal(data.rank,data.leader)
- return `<section class="banner"><a class="avatar" href="#profile" aria-label="${t('Player profile')}">${data.avatar?.startsWith('https://')?`<img src="${esc(data.avatar)}" alt="">`:''}</a><div><div class="line"><h1>${esc(data.name)}</h1></div>
+ return `<section class="banner"><a class="avatar" href="/profile" aria-label="${t('Player profile')}">${data.avatar?.startsWith('https://')?`<img src="${esc(data.avatar)}" alt="">`:''}</a><div><div class="line"><h1>${esc(data.name)}</h1></div>
  <div class="rank"><span class="medal" aria-hidden="true"><img src="${rank.icon}" alt="">${rank.stars?`<img src="${rank.stars}" alt="">`:''}</span>
  ${t(rank.name)} ${rank.division||''} ${rank.place?'#'+num(rank.place):''}<i></i>ID ${esc(data.id)}</div></div>
  <button id="refresh">${icon('refresh')} ${t('Refresh')}</button></section>`
@@ -130,10 +131,10 @@ function cards(a){
 function chart(a){
  return `<section class="chart"><div class="line"><h2>${ru?'Динамика · '+t(metrics[metric]):metrics[metric]+' history'}</h2><select aria-label="${t('Chart metric')}" id="metric">${Object.entries(metrics).map(([k,label])=>`<option value="${k}" ${k===metric?'selected':''}>${t(label)}</option>`).join('')}</select></div>${metric==='rate'?'<small>' + t('Rolling win rate · up to 20 matches') + '</small>':''}${graph(series(a,metric))}</section>`
 }
-const more=(to,label='View all')=>`<a class="muted" href="#${to}">${t(label)} ${icon('arrow')}</a>`
+const more=(to,label='View all')=>`<a class="muted" href="/${to}">${t(label)} ${icon('arrow')}</a>`
 const panel=(title,body,link='')=>`<section><div class="line"><h2>${t(title)}</h2>${link}</div>${body}</section>`
 function top(a){
- return panel('Top heroes',group(a,'hero_id').slice(0,5).map(([id,b])=>`<a class="hero" href="#heroes/${id}">${portrait(id)}<div><em>${name(id)}</em><small>${games(b.length)}</small></div><div><em>${num(rate(b),1)}%</em><div class="bar"><div style="width:${rate(b)}%"></div></div></div></a>`).join(''),more('heroes'))
+ return panel('Top heroes',group(a,'hero_id').slice(0,5).map(([id,b])=>`<a class="hero" href="/heroes/${id}">${portrait(id)}<div><em>${name(id)}</em><small>${games(b.length)}</small></div><div><em>${num(rate(b),1)}%</em><div class="bar"><div style="width:${rate(b)}%"></div></div></div></a>`).join(''),more('heroes'))
 }
 const table=(heads,rows)=>`<div class="scroll"><table><thead><tr>${heads.split('|').map(h=>`<th>${t(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
 const row=(values,href='')=>`<tr ${href?`data-href="${href}"`:''}>${values.map(v=>`<td>${v}</td>`).join('')}</tr>`
@@ -143,12 +144,12 @@ const stats=m=>[['kills','deaths','assists'].map(k=>num(m[k])).join(' / '),num(m
 const columns='K / D / A|GPM|XPM|LH / DN|Hero DMG|Tower DMG'
 function matches(a,short){
  const b=short?a.slice(0,5):a.slice(0,limit)
- return panel(short?'Recent matches':'Ranked matches',table('Hero|Result|Duration|'+columns+'|Played',b.map(m=>row([unit(m,'#match/'+m.match_id),result(m),lengthOf(m.duration),...stats(m),date(m,true)],'match/'+m.match_id)))+(!short&&b.length<a.length?'<button id="next">' + t('Show more matches') + '</button>':''),short?more('matches'):'')
+ return panel(short?'Recent matches':'Ranked matches',table('Hero|Result|Duration|'+columns+'|Played',b.map(m=>row([unit(m,'/matches/'+m.match_id),result(m),lengthOf(m.duration),...stats(m),date(m,true)],'/matches/'+m.match_id)))+(!short&&b.length<a.length?'<button id="next">' + t('Show more matches') + '</button>':''),short?more('matches'):'')
 }
 function summaries(groups,mode='hero'){
  return table((mode==='role'?'Position / lane':'Hero')+'|Games|W / L|Win rate|Avg. KDA|GPM|XPM|Last hits|Deaths|Assists|Hero DMG|Wards placed / killed',groups.map(([id,b])=>{
  const w=b.filter(won).length
- return row([mode==='role'?t(id):mode==='hero'?unit(b[0],'#heroes/'+id):`<div class="unit">${portrait(id)}${name(id)}</div>`,b.length,w+' / '+(b.length-w),num(rate(b),1)+'%',num(average(b,kda),2),...['gold_per_min','xp_per_min','last_hits','deaths','assists','hero_damage'].map(k=>num(average(b,k),1)),num(average(b,'obs_placed'),1)+' / '+num(average(b,'observer_kills'),1)],mode==='hero'?'heroes/'+id:'')
+ return row([mode==='role'?t(id):mode==='hero'?unit(b[0],'/heroes/'+id):`<div class="unit">${portrait(id)}${name(id)}</div>`,b.length,w+' / '+(b.length-w),num(rate(b),1)+'%',num(average(b,kda),2),...['gold_per_min','xp_per_min','last_hits','deaths','assists','hero_damage'].map(k=>num(average(b,k),1)),num(average(b,'obs_placed'),1)+' / '+num(average(b,'observer_kills'),1)],mode==='hero'?'/heroes/'+id:'')
  }))
 }
 function analytics(a){
@@ -178,7 +179,7 @@ async function details(m,revision){
  const players=(await request('/match/'+m.match_id)).players
  if(ticket!==revision)return
  enrich(m,players)
- $('#teams').innerHTML=['Radiant','Dire'].map((side,i)=>panel(t(side)+' · '+t((i===0)===m.radiant_win?'Victory':'Defeat'),table('Player|'+columns+'|Wards placed / killed|Items',players.filter(p=>(p.player_slot<128)===(i===0)).map(p=>row([unit(p,'#heroes/'+p.hero_id),...stats(p),num(p.obs_placed)+' / '+num(p.observer_kills),inventory(p)]))))).join('')
+ $('#teams').innerHTML=['Radiant','Dire'].map((side,i)=>panel(t(side)+' · '+t((i===0)===m.radiant_win?'Victory':'Defeat'),table('Player|'+columns+'|Wards placed / killed|Items',players.filter(p=>(p.player_slot<128)===(i===0)).map(p=>row([unit(p,'/heroes/'+p.hero_id),...stats(p),num(p.obs_placed)+' / '+num(p.observer_kills),inventory(p)]))))).join('')
  }catch(e){if(ticket===revision)$('#teams').innerHTML=notice(e.message)}
 }
 const notice=k=>`<section><p>${t(messages[k]||messages.failed)}</p><button id="retry">${t('Check again')}</button></section>`
@@ -187,20 +188,20 @@ function profile(){
 }
 function render(){
  const revision=++ticket
- ;[page,sub]=(location.hash.slice(1)||'overview').split('/')
+ ;[page,sub]=currentPage(location.pathname)
  nav()
  if(!session){welcome();return}
  let a=data.rows.filter(m=>!days||m.start_time*1000>Date.now()-days*86400000)
  const periods=`<label>${icon('calendar')}<select id="days" aria-label="${t('Period')}">${[7,30,90,0].map(n=>`<option value="${n}" ${n===days?'selected':''}>${n?(ru?'За '+n+' дней':'Last '+n+' days'):t('All loaded')}</option>`).join('')}</select></label>`
  const head=`<div class="line heading"><h2>${t(page==='overview'?'Performance':titles.find(x=>x.toLowerCase()===page)||'Matches')}</h2><small>${games(a.length,true)}</small>${periods}</div>`
- let html=page==='overview'||page==='profile'?banner():`<div class="context"><a href="#profile">${esc(data.name)}</a><button id="refresh">${t("Refresh")}</button></div>`
+ let html=page==='overview'||page==='profile'?banner():`<div class="context"><a href="/profile">${esc(data.name)}</a><button id="refresh">${t("Refresh")}</button></div>`
  html+=`<small>${ru?'Проверено':'Last checked'} ${data.time?new Date(data.time).toLocaleString(locale):'—'} · ${ru?'Новые матчи могут появляться в OpenDota с задержкой. Лимит загрузки — '+games(offset+100,true)+'.':'OpenDota may delay new matches. Showing up to '+(offset+100)+' recent ranked games.'}</small>`
  if(error||data.access)html+=notice(error||data.access)
  if(page==='profile')html+=profile()
  else if(page==='settings')html+=panel('Settings',`<p>${t('Appearance')}</p><select id="appearance">${['dark','light','system'].map(x=>`<option value="${x}" ${(localStorage.theme||'dark')===x?'selected':''}>${t(x)}</option>`).join('')}</select><p><input id="auto" type="checkbox" ${localStorage.auto==='off'?'':'checked'}> <label for="auto">${t('Refresh live profiles every two minutes')}</label></p><p>${t('Theme and refresh preferences are saved in this browser.')}</p><button id="logout">${t('Sign out')}</button>`)
  else if(page==='match'){
  const m=data.rows.find(m=>String(m.match_id)===sub)
- html+=m?panel((ru?'Матч №':'Match #')+String(m.match_id),`<p>${result(m)} · ${date(m,true)} · ${lengthOf(m.duration)} · ${t('Ranked')}</p>`,more('matches','Matches'))+'<div id="teams"><div class="skeleton"></div></div>':'<a href="#matches">' + t('Match outside loaded history. Return to matches →') + '</a>'
+ html+=m?panel((ru?'Матч №':'Match #')+String(m.match_id),`<p>${result(m)} · ${date(m,true)} · ${lengthOf(m.duration)} · ${t('Ranked')}</p>`,more('matches','Matches'))+'<div id="teams"><div class="skeleton"></div></div>':'<a href="/matches">' + t('Match outside loaded history. Return to matches →') + '</a>'
  if(m)queueMicrotask(()=>details(m,revision))
  }else{
  html+=head
@@ -245,9 +246,9 @@ async function load(id,older=false,silent=false,restore=false){
  if(older)offset=start
  data={...(older?{...data,more:v.more}:v),rows}
  error=''
- if(changed){if(!rows.some(m=>m.start_time*1000>Date.now()-30*86400000))days=0;if(!restore)location.hash='overview'}
+ if(changed){if(!rows.some(m=>m.start_time*1000>Date.now()-30*86400000))days=0;if(!restore)navigate('/overview',false)}
  if(!silent)toast(ru?'Загружено матчей: '+rows.length:'Loaded '+games(rows.length,true))
- }catch(e){error=e.message; if(changed)location.hash='profile'}
+ }catch(e){error=e.message; if(changed&&!restore)navigate('/profile',false)}
  finally{busy=false;render()}
 }
 const sys=matchMedia('(prefers-color-scheme: light)')
@@ -259,6 +260,14 @@ function theme(v){
 sys.onchange=()=>{if(localStorage.theme==='system')theme('system')}
 document.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.hidden=true},true)
 document.onclick=async e=>{
+ const link=e.target.closest('a[href]')
+ if(link){
+   if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||link.target||link.hasAttribute('download'))return
+   if(link.origin!==location.origin||!routePath(link.pathname))return
+   e.preventDefault()
+   navigate(session?link.pathname:'/')
+   return
+ }
  const id=e.target.closest('button')?.id
  if(id==='reconnect')return start()
  if(id==='language'){
@@ -287,7 +296,7 @@ document.onclick=async e=>{
  }catch(e){toast(messages[e.message]||messages.failed)}
  finally{busy=false;render()}
  }
- if(id==='account'){if(data.id===session)location.hash='overview';else load(session)}
+ if(id==='account'){if(data.id===session)navigate('/overview');else load(session)}
  if(id==='refresh'||id==='retry'){if(page==='match'&&!error)render();else if(data.id)load(data.id);else location.reload()}
  if(id==='older')load(data.id,true)
  if(id==='next'){limit+=20;render()}
@@ -296,7 +305,7 @@ document.onclick=async e=>{
    signOut('guest')
  }
  const tr=e.target.closest('tr[data-href]')
- if(tr)location.hash=tr.dataset.href
+ if(tr)navigate(tr.dataset.href)
 }
 document.onchange=e=>{
  const {id,value,checked}=e.target
@@ -315,15 +324,28 @@ document.onsubmit=e=>{
  if(n<=0||n>=4294967295n)return toast('Invalid player ID')
  load(String(n))
 }
-window.onhashchange=()=>{limit=20;render();window.scrollTo(0,0)}
+function navigate(path,redraw=true){
+ if(!routePath(path)||path===location.pathname)return
+ history.pushState(null,'',path)
+ limit=20
+ if(redraw)render()
+ window.scrollTo(0,0)
+}
+function normalizeAddress(){
+ const path=routePath(location.pathname,location.hash)||routePath(location.pathname)||'/'
+ const target=session&&path==='/'?'/overview':path
+ if(location.pathname!==target||location.hash||location.search)history.replaceState(null,'',target)
+}
+window.onpopstate=()=>{normalizeAddress();limit=20;render()}
 setInterval(()=>{if(!document.hidden&&data.id&&localStorage.auto!=='off'&&!['profile','settings','match'].includes(page))load(data.id,false,true)},120000)
 theme(localStorage.theme||'dark')
 async function start(){
- const cancelled=location.hash==='#auth-error'
- if(cancelled)history.replaceState(null,'',location.pathname+location.search)
+ const cancelled=location.hash==='#auth-error'||new URLSearchParams(location.search).get('auth')==='error'
+ normalizeAddress()
  render()
  try{
    session=(await request('/session')).id
+   normalizeAddress()
    loginState=cancelled?'cancelled':'guest'
  }catch{loginState='offline'}
  if(session)await load(session,false,false,true)

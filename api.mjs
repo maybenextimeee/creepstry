@@ -78,11 +78,11 @@ return async function handle(req,client='local'){
  const nonce=Date.parse(val('response_nonce')?.slice(0,20))
  if(!get('flow')||state!==cookie('flow')||!id||val('identity')!==val('claimed_id')||val('mode')!=='id_res'||val('ns')!==ns||val('op_endpoint')!==steam||val('return_to')!==callback(state)||
  !['claimed_id','identity','op_endpoint','return_to','response_nonce','assoc_handle'].every(k=>signed.includes(k))||
- !(Math.abs(Date.now()-nonce)<600000)||[...q.keys()].some(k=>q.getAll(k).length!==1))return redirect(SITE_URL+'#auth-error')
+ !(Math.abs(Date.now()-nonce)<600000)||[...q.keys()].some(k=>q.getAll(k).length!==1))return redirect(SITE_URL+'?auth=error')
  sessions.delete(state)
  q.delete('state');q.set('openid.mode','check_authentication')
  const check=await request(steam,{method:'POST',body:q})
- if(!/^is_valid:true\s*$/m.test(await check.text()))return redirect(SITE_URL+'#auth-error')
+ if(!/^is_valid:true\s*$/m.test(await check.text()))return redirect(SITE_URL+'?auth=error')
  if(cookie('sid'))sessions.delete(cookie('sid'))
  issue(res,'sid',String(BigInt(id)-76561197960265728n),86400)
  return redirect(SITE_URL)
@@ -100,7 +100,7 @@ return async function handle(req,client='local'){
  return json({players:m.players})
  }
  fail('missing',404)
- }catch(e){if(path==='/api/callback')return redirect(SITE_URL+'#auth-error')
+ }catch(e){if(path==='/api/callback')return redirect(SITE_URL+'?auth=error')
  return json({error:e.status?e.message:'offline'},e.status||503)}
 }
 }

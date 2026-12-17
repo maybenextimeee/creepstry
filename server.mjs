@@ -1,6 +1,7 @@
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {createApi} from './api.mjs'
+import {routePath} from './public/routes.mjs'
 
 const {PORT=4173, API_ORIGIN='http://localhost:'+PORT, SITE_URL=API_ORIGIN+'/', STEAM_KEY, OPENDOTA_KEY}=process.env
 const api=createApi({API_ORIGIN,SITE_URL,STEAM_KEY,OPENDOTA_KEY})
@@ -17,7 +18,7 @@ export const server=createServer(async(req,res)=>{
    res.writeHead(response.status)
    return res.end(Buffer.from(await response.arrayBuffer()))
  }
- const file=path==='/'?'index.html':path.slice(1)
+ const file=routePath(path)?'index.html':path.slice(1)
  const type={html:'text/html',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',svg:'image/svg+xml'}[file.split('.').pop()]
  if(!type||!/^\w+\.\w+$/.test(file))return res.writeHead(404).end()
  const body=await readFile(new URL('./public/'+file,import.meta.url))
